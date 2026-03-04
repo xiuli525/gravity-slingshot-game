@@ -1,0 +1,1332 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gravity Slingshot - 引力弹弓</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        background: #000;
+        overflow: hidden;
+        font-family: "Segoe UI", "PingFang SC", sans-serif;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      canvas {
+        display: block;
+      }
+
+      /* UI Overlay */
+      #ui-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        pointer-events: none;
+        z-index: 10;
+      }
+      #ui-overlay > * {
+        pointer-events: auto;
+      }
+
+      /* HUD */
+      #hud {
+        position: absolute;
+        top: 20px;
+        left: 20px;
+        right: 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        color: #fff;
+        font-size: 14px;
+        opacity: 0;
+        transition: opacity 0.5s;
+      }
+      #hud.visible {
+        opacity: 1;
+      }
+      .hud-left,
+      .hud-right {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .hud-right {
+        align-items: flex-end;
+      }
+      .hud-label {
+        color: rgba(255, 255, 255, 0.5);
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+      }
+      .hud-value {
+        font-size: 20px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .hud-fuel-bar {
+        width: 120px;
+        height: 6px;
+        background: rgba(255, 255, 255, 0.15);
+        border-radius: 3px;
+        overflow: hidden;
+      }
+      .hud-fuel-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #ff6b35, #ffd700);
+        border-radius: 3px;
+        transition: width 0.3s;
+      }
+
+      /* Menu Screens */
+      #ui-overlay > .screen {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        transition:
+          opacity 0.6s,
+          transform 0.6s;
+        opacity: 0;
+        transform: scale(0.95);
+        pointer-events: none;
+      }
+      #ui-overlay > .screen.active {
+        opacity: 1;
+        transform: scale(1);
+        pointer-events: auto;
+      }
+
+      /* Title */
+      .title {
+        font-size: 52px;
+        font-weight: 800;
+        background: linear-gradient(
+          135deg,
+          #667eea 0%,
+          #764ba2 50%,
+          #f093fb 100%
+        );
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        margin-bottom: 8px;
+        letter-spacing: -1px;
+      }
+      .subtitle {
+        font-size: 16px;
+        color: rgba(255, 255, 255, 0.4);
+        margin-bottom: 50px;
+        letter-spacing: 4px;
+      }
+
+      /* Buttons */
+      .btn {
+        padding: 14px 44px;
+        font-size: 16px;
+        font-weight: 600;
+        border: none;
+        border-radius: 50px;
+        cursor: pointer;
+        transition: all 0.3s;
+        margin: 6px;
+        letter-spacing: 1px;
+      }
+      .btn-primary {
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        color: #fff;
+        box-shadow: 0 4px 20px rgba(102, 126, 234, 0.4);
+      }
+      .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 30px rgba(102, 126, 234, 0.6);
+      }
+      .btn-secondary {
+        background: rgba(255, 255, 255, 0.08);
+        color: rgba(255, 255, 255, 0.8);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+      }
+      .btn-secondary:hover {
+        background: rgba(255, 255, 255, 0.15);
+        color: #fff;
+      }
+
+      /* Level Select */
+      .level-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+        margin: 30px 0;
+        max-width: 400px;
+      }
+      .level-btn {
+        width: 80px;
+        height: 80px;
+        border-radius: 16px;
+        border: 2px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.04);
+        color: #fff;
+        font-size: 22px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.3s;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+      }
+      .level-btn:hover {
+        border-color: #667eea;
+        background: rgba(102, 126, 234, 0.15);
+        transform: scale(1.05);
+      }
+      .level-btn.locked {
+        opacity: 0.3;
+        cursor: not-allowed;
+      }
+      .level-btn .stars {
+        font-size: 10px;
+        letter-spacing: 1px;
+      }
+
+      /* Result Screen */
+      .result-title {
+        font-size: 42px;
+        font-weight: 800;
+        margin-bottom: 12px;
+      }
+      .result-title.win {
+        background: linear-gradient(135deg, #ffd700, #ff6b35);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+      .result-title.lose {
+        color: #ff4757;
+      }
+      .result-stars {
+        font-size: 48px;
+        margin: 16px 0;
+      }
+      .result-stats {
+        color: rgba(255, 255, 255, 0.5);
+        font-size: 14px;
+        margin-bottom: 30px;
+      }
+      .btn-group {
+        display: flex;
+        gap: 12px;
+      }
+
+      /* Tutorial tooltip */
+      #tutorial {
+        position: absolute;
+        bottom: 100px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: rgba(0, 0, 0, 0.7);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        border-radius: 12px;
+        padding: 16px 28px;
+        color: rgba(255, 255, 255, 0.8);
+        font-size: 14px;
+        text-align: center;
+        opacity: 0;
+        transition: opacity 0.5s;
+        max-width: 400px;
+        line-height: 1.6;
+      }
+      #tutorial.visible {
+        opacity: 1;
+      }
+
+      /* Aim indicator */
+      #aim-info {
+        position: absolute;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        color: rgba(255, 255, 255, 0.4);
+        font-size: 12px;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        opacity: 0;
+        transition: opacity 0.3s;
+      }
+      #aim-info.visible {
+        opacity: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-overlay">
+      <!-- HUD -->
+      <div id="hud">
+        <div class="hud-left">
+          <div>
+            <span class="hud-label">Level</span><br /><span
+              class="hud-value"
+              id="hud-level"
+              >1</span
+            >
+          </div>
+          <div style="margin-top: 8px">
+            <span class="hud-label">Fuel</span>
+            <div class="hud-fuel-bar">
+              <div
+                class="hud-fuel-fill"
+                id="hud-fuel"
+                style="width: 100%"
+              ></div>
+            </div>
+          </div>
+        </div>
+        <div class="hud-right">
+          <div>
+            <span class="hud-label">Launches</span><br /><span
+              class="hud-value"
+              id="hud-launches"
+              >0</span
+            >
+          </div>
+        </div>
+      </div>
+
+      <!-- Title Screen -->
+      <div class="screen active" id="screen-title">
+        <div class="title">GRAVITY SLINGSHOT</div>
+        <div class="subtitle">引 力 弹 弓</div>
+        <button class="btn btn-primary" onclick="game.showLevels()">
+          START MISSION
+        </button>
+      </div>
+
+      <!-- Level Select -->
+      <div class="screen" id="screen-levels">
+        <div
+          style="
+            font-size: 24px;
+            font-weight: 700;
+            color: #fff;
+            margin-bottom: 4px;
+          "
+        >
+          SELECT MISSION
+        </div>
+        <div
+          style="
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.4);
+            letter-spacing: 2px;
+          "
+        >
+          选择关卡
+        </div>
+        <div class="level-grid" id="level-grid"></div>
+        <button class="btn btn-secondary" onclick="game.showTitle()">
+          BACK
+        </button>
+      </div>
+
+      <!-- Result Screen -->
+      <div class="screen" id="screen-result">
+        <div class="result-title" id="result-title">MISSION COMPLETE</div>
+        <div class="result-stars" id="result-stars"></div>
+        <div class="result-stats" id="result-stats"></div>
+        <div class="btn-group">
+          <button class="btn btn-secondary" onclick="game.showLevels()">
+            MISSIONS
+          </button>
+          <button
+            class="btn btn-primary"
+            id="btn-next"
+            onclick="game.nextLevel()"
+          >
+            NEXT
+          </button>
+          <button class="btn btn-secondary" onclick="game.retryLevel()">
+            RETRY
+          </button>
+        </div>
+      </div>
+
+      <!-- Tutorial -->
+      <div id="tutorial"></div>
+      <div id="aim-info">CLICK & DRAG TO LAUNCH</div>
+    </div>
+
+    <script>
+      // =====================================================
+      // GRAVITY SLINGSHOT - A Space Physics Puzzle Game
+      // =====================================================
+
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+
+      // ---- Resize ----
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+      resize();
+      window.addEventListener("resize", resize);
+
+      // ---- Constants ----
+      const G = 800; // Gravitational constant
+      const DT = 1 / 60; // Fixed timestep
+      const TRAIL_LENGTH = 200; // Ship trail points
+      const PREDICT_STEPS = 600; // Trajectory prediction steps
+      const STAR_COUNT = 200; // Background stars
+
+      // ---- Utilities ----
+      function dist(a, b) {
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      }
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+      function clamp(v, lo, hi) {
+        return Math.max(lo, Math.min(hi, v));
+      }
+      function rnd(lo, hi) {
+        return lo + Math.random() * (hi - lo);
+      }
+
+      // ---- Background Stars ----
+      const stars = [];
+      for (let i = 0; i < STAR_COUNT; i++) {
+        stars.push({
+          x: Math.random(),
+          y: Math.random(),
+          r: rnd(0.3, 1.5),
+          brightness: rnd(0.3, 1),
+          twinkleSpeed: rnd(0.5, 2),
+          twinkleOffset: rnd(0, Math.PI * 2),
+        });
+      }
+
+      function drawStars(time) {
+        const W = canvas.width,
+          H = canvas.height;
+        for (const s of stars) {
+          const b =
+            s.brightness *
+            (0.6 + 0.4 * Math.sin(time * s.twinkleSpeed + s.twinkleOffset));
+          ctx.fillStyle = `rgba(255,255,255,${b})`;
+          ctx.beginPath();
+          ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // ---- Particle System ----
+      class Particles {
+        constructor() {
+          this.list = [];
+        }
+        emit(x, y, count, color, speed, life) {
+          for (let i = 0; i < count; i++) {
+            const angle = rnd(0, Math.PI * 2);
+            const spd = rnd(speed * 0.3, speed);
+            this.list.push({
+              x,
+              y,
+              vx: Math.cos(angle) * spd,
+              vy: Math.sin(angle) * spd,
+              life,
+              maxLife: life,
+              color,
+              r: rnd(1, 3),
+            });
+          }
+        }
+        update(dt) {
+          for (let i = this.list.length - 1; i >= 0; i--) {
+            const p = this.list[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vx *= 0.98;
+            p.vy *= 0.98;
+            p.life -= dt;
+            if (p.life <= 0) this.list.splice(i, 1);
+          }
+        }
+        draw(ctx) {
+          for (const p of this.list) {
+            const alpha = clamp(p.life / p.maxLife, 0, 1);
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r * alpha, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      // ---- Level Definitions ----
+      // Each level: { planets: [{x,y,mass,radius,color}], ship: {x,y}, target: {x,y,radius}, par: launches }
+      // Coordinates are fractions of screen (0-1)
+      const LEVELS = [
+        {
+          name: "First Flight",
+          hint: "拖拽飞船来瞄准和发射。\n利用星球引力改变飞船轨迹！",
+          planets: [
+            { x: 0.5, y: 0.5, mass: 3000, radius: 35, color: "#667eea" },
+          ],
+          ship: { x: 0.15, y: 0.7 },
+          target: { x: 0.85, y: 0.3, radius: 30 },
+          par: 1,
+        },
+        {
+          name: "Binary Stars",
+          hint: "两颗星球形成引力走廊，\n找到最佳发射角度穿过去！",
+          planets: [
+            { x: 0.4, y: 0.35, mass: 2500, radius: 30, color: "#f093fb" },
+            { x: 0.6, y: 0.65, mass: 2500, radius: 30, color: "#5ee7df" },
+          ],
+          ship: { x: 0.1, y: 0.5 },
+          target: { x: 0.9, y: 0.5, radius: 28 },
+          par: 2,
+        },
+        {
+          name: "The Maze",
+          hint: "三颗行星形成迷宫，\n利用引力弹弓效应绕过障碍！",
+          planets: [
+            { x: 0.35, y: 0.3, mass: 2000, radius: 25, color: "#ffd700" },
+            { x: 0.55, y: 0.6, mass: 3000, radius: 32, color: "#ff6b6b" },
+            { x: 0.75, y: 0.35, mass: 1800, radius: 22, color: "#48dbfb" },
+          ],
+          ship: { x: 0.1, y: 0.8 },
+          target: { x: 0.9, y: 0.15, radius: 26 },
+          par: 2,
+        },
+        {
+          name: "Giant's Pull",
+          hint: "巨大的红色恒星有超强引力，\n小心不要被吸进去！",
+          planets: [
+            { x: 0.5, y: 0.45, mass: 6000, radius: 55, color: "#ff4757" },
+            { x: 0.2, y: 0.2, mass: 1200, radius: 18, color: "#7bed9f" },
+          ],
+          ship: { x: 0.1, y: 0.85 },
+          target: { x: 0.88, y: 0.12, radius: 25 },
+          par: 2,
+        },
+        {
+          name: "Pinball",
+          hint: "四颗星球组成弹球台，\n飞船会在引力间来回弹跳！",
+          planets: [
+            { x: 0.3, y: 0.25, mass: 2000, radius: 24, color: "#a29bfe" },
+            { x: 0.7, y: 0.25, mass: 2000, radius: 24, color: "#fd79a8" },
+            { x: 0.3, y: 0.7, mass: 2000, radius: 24, color: "#00cec9" },
+            { x: 0.7, y: 0.7, mass: 2000, radius: 24, color: "#fdcb6e" },
+          ],
+          ship: { x: 0.5, y: 0.92 },
+          target: { x: 0.5, y: 0.08, radius: 24 },
+          par: 3,
+        },
+        {
+          name: "The Spiral",
+          hint: "螺旋排列的行星群，\n用多次弹弓机动螺旋上升！",
+          planets: [
+            { x: 0.35, y: 0.7, mass: 1500, radius: 20, color: "#e17055" },
+            { x: 0.55, y: 0.55, mass: 2000, radius: 25, color: "#6c5ce7" },
+            { x: 0.4, y: 0.35, mass: 1800, radius: 22, color: "#00b894" },
+            { x: 0.65, y: 0.2, mass: 1500, radius: 20, color: "#e84393" },
+          ],
+          ship: { x: 0.12, y: 0.88 },
+          target: { x: 0.85, y: 0.1, radius: 24 },
+          par: 2,
+        },
+        {
+          name: "Wormhole",
+          hint: "中心的超大质量天体极其危险，\n但也是通往目标的关键！",
+          planets: [
+            { x: 0.5, y: 0.5, mass: 8000, radius: 45, color: "#2d3436" },
+            { x: 0.25, y: 0.3, mass: 1000, radius: 16, color: "#dfe6e9" },
+            { x: 0.75, y: 0.7, mass: 1000, radius: 16, color: "#dfe6e9" },
+          ],
+          ship: { x: 0.08, y: 0.92 },
+          target: { x: 0.92, y: 0.08, radius: 22 },
+          par: 2,
+        },
+        {
+          name: "Chaos Theory",
+          hint: "最终关卡！五颗行星创造混沌引力场，\n唯有精准才能穿越！",
+          planets: [
+            { x: 0.3, y: 0.3, mass: 2200, radius: 26, color: "#ff6348" },
+            { x: 0.7, y: 0.3, mass: 1800, radius: 22, color: "#1e90ff" },
+            { x: 0.5, y: 0.55, mass: 3000, radius: 30, color: "#ffa502" },
+            { x: 0.25, y: 0.75, mass: 1500, radius: 18, color: "#2ed573" },
+            { x: 0.8, y: 0.7, mass: 2500, radius: 28, color: "#ff4757" },
+          ],
+          ship: { x: 0.05, y: 0.95 },
+          target: { x: 0.95, y: 0.05, radius: 22 },
+          par: 3,
+        },
+      ];
+
+      // ---- Game State ----
+      class Game {
+        constructor() {
+          this.state = "title"; // title | levels | playing | aiming | launched | result
+          this.currentLevel = 0;
+          this.launches = 0;
+          this.maxLaunches = 5;
+          this.unlocked = this.loadProgress();
+          this.bestScores = this.loadScores();
+          this.time = 0;
+          this.particles = new Particles();
+
+          // Ship
+          this.ship = { x: 0, y: 0, vx: 0, vy: 0, alive: true, trail: [] };
+
+          // Aiming
+          this.aiming = false;
+          this.aimStart = { x: 0, y: 0 };
+          this.aimEnd = { x: 0, y: 0 };
+
+          // Current level data (screen coordinates)
+          this.planets = [];
+          this.target = { x: 0, y: 0, radius: 0 };
+          this.targetPulse = 0;
+
+          // Camera shake
+          this.shake = { x: 0, y: 0, intensity: 0 };
+
+          // Tutorial
+          this.tutorialShown = false;
+
+          this.setupInput();
+          this.buildLevelGrid();
+        }
+
+        // ---- Save/Load ----
+        loadProgress() {
+          try {
+            return Math.max(
+              1,
+              parseInt(localStorage.getItem("gs_unlocked")) || 1,
+            );
+          } catch {
+            return 1;
+          }
+        }
+        saveProgress() {
+          try {
+            localStorage.setItem("gs_unlocked", this.unlocked);
+          } catch {}
+        }
+        loadScores() {
+          try {
+            return JSON.parse(localStorage.getItem("gs_scores")) || {};
+          } catch {
+            return {};
+          }
+        }
+        saveScores() {
+          try {
+            localStorage.setItem("gs_scores", JSON.stringify(this.bestScores));
+          } catch {}
+        }
+
+        // ---- Screen Management ----
+        showScreen(id) {
+          document
+            .querySelectorAll(".screen")
+            .forEach((s) => s.classList.remove("active"));
+          const el = document.getElementById(`screen-${id}`);
+          if (el) el.classList.add("active");
+        }
+        showTitle() {
+          this.state = "title";
+          this.showScreen("title");
+          document.getElementById("hud").classList.remove("visible");
+          document.getElementById("tutorial").classList.remove("visible");
+          document.getElementById("aim-info").classList.remove("visible");
+        }
+        showLevels() {
+          this.state = "levels";
+          this.buildLevelGrid();
+          this.showScreen("levels");
+          document.getElementById("hud").classList.remove("visible");
+          document.getElementById("tutorial").classList.remove("visible");
+          document.getElementById("aim-info").classList.remove("visible");
+        }
+
+        // ---- Level Grid ----
+        buildLevelGrid() {
+          const grid = document.getElementById("level-grid");
+          grid.innerHTML = "";
+          for (let i = 0; i < LEVELS.length; i++) {
+            const btn = document.createElement("button");
+            btn.className = "level-btn" + (i >= this.unlocked ? " locked" : "");
+            const starCount = this.bestScores[i] || 0;
+            const starStr =
+              i < this.unlocked
+                ? starCount > 0
+                  ? "★".repeat(starCount) + "☆".repeat(3 - starCount)
+                  : "---"
+                : "🔒";
+            btn.innerHTML = `${i + 1}<span class="stars">${starStr}</span>`;
+            if (i < this.unlocked) {
+              btn.onclick = () => this.startLevel(i);
+            }
+            grid.appendChild(btn);
+          }
+        }
+
+        // ---- Start Level ----
+        startLevel(idx) {
+          this.currentLevel = idx;
+          this.launches = 0;
+          this.state = "playing";
+          this.showScreen(null);
+          this.particles.list = [];
+
+          const W = canvas.width,
+            H = canvas.height;
+          const lvl = LEVELS[idx];
+
+          // Convert fractional coords to screen
+          this.planets = lvl.planets.map((p) => ({
+            x: p.x * W,
+            y: p.y * H,
+            mass: p.mass,
+            radius: p.radius,
+            color: p.color,
+            glowPhase: rnd(0, Math.PI * 2),
+          }));
+          this.target = {
+            x: lvl.target.x * W,
+            y: lvl.target.y * H,
+            radius: lvl.target.radius,
+          };
+          this.targetPulse = 0;
+
+          this.resetShip();
+
+          // HUD
+          document.getElementById("hud").classList.add("visible");
+          document.getElementById("hud-level").textContent = idx + 1;
+          document.getElementById("hud-launches").textContent = "0";
+          this.updateFuelBar();
+
+          // Tutorial
+          if (lvl.hint) {
+            const tut = document.getElementById("tutorial");
+            tut.textContent = lvl.hint;
+            tut.classList.add("visible");
+            setTimeout(() => tut.classList.remove("visible"), 5000);
+          }
+
+          // Aim info
+          document.getElementById("aim-info").classList.add("visible");
+        }
+
+        resetShip() {
+          const W = canvas.width,
+            H = canvas.height;
+          const lvl = LEVELS[this.currentLevel];
+          this.ship = {
+            x: lvl.ship.x * W,
+            y: lvl.ship.y * H,
+            vx: 0,
+            vy: 0,
+            alive: true,
+            trail: [],
+          };
+          this.aiming = false;
+          this.state = "playing";
+        }
+
+        updateFuelBar() {
+          const remaining = this.maxLaunches - this.launches;
+          const pct = clamp((remaining / this.maxLaunches) * 100, 0, 100);
+          document.getElementById("hud-fuel").style.width = pct + "%";
+        }
+
+        // ---- Input ----
+        setupInput() {
+          const getPos = (e) => {
+            const t = e.touches ? e.touches[0] : e;
+            return { x: t.clientX, y: t.clientY };
+          };
+
+          const onDown = (e) => {
+            if (this.state !== "playing") return;
+            const pos = getPos(e);
+            this.aiming = true;
+            this.aimStart = { x: this.ship.x, y: this.ship.y };
+            this.aimEnd = { ...pos };
+            this.state = "aiming";
+            document.getElementById("aim-info").classList.remove("visible");
+          };
+          const onMove = (e) => {
+            if (this.state !== "aiming") return;
+            e.preventDefault();
+            this.aimEnd = getPos(e);
+          };
+          const onUp = () => {
+            if (this.state !== "aiming") return;
+            const dx = this.ship.x - this.aimEnd.x;
+            const dy = this.ship.y - this.aimEnd.y;
+            const power = Math.min(Math.hypot(dx, dy) * 2.5, 1200);
+            if (power > 20) {
+              const angle = Math.atan2(dy, dx);
+              this.ship.vx = Math.cos(angle) * power;
+              this.ship.vy = Math.sin(angle) * power;
+              this.ship.trail = [];
+              this.launches++;
+              document.getElementById("hud-launches").textContent =
+                this.launches;
+              this.updateFuelBar();
+              this.state = "launched";
+              this.particles.emit(
+                this.ship.x,
+                this.ship.y,
+                15,
+                "#ffd700",
+                80,
+                0.6,
+              );
+            } else {
+              this.state = "playing";
+              document.getElementById("aim-info").classList.add("visible");
+            }
+            this.aiming = false;
+          };
+
+          canvas.addEventListener("mousedown", onDown);
+          window.addEventListener("mousemove", onMove);
+          window.addEventListener("mouseup", onUp);
+          canvas.addEventListener("touchstart", onDown, { passive: true });
+          window.addEventListener("touchmove", onMove, { passive: false });
+          window.addEventListener("touchend", onUp);
+        }
+
+        // ---- Physics ----
+        computeGravity(px, py) {
+          let ax = 0,
+            ay = 0;
+          for (const p of this.planets) {
+            const dx = p.x - px;
+            const dy = p.y - py;
+            const d2 = dx * dx + dy * dy;
+            const d = Math.sqrt(d2);
+            if (d < p.radius) return null; // collision
+            const force = (G * p.mass) / d2;
+            ax += (dx / d) * force;
+            ay += (dy / d) * force;
+          }
+          return { ax, ay };
+        }
+
+        updatePhysics(dt) {
+          if (this.state !== "launched" || !this.ship.alive) return;
+
+          const s = this.ship;
+          // Velocity Verlet integration
+          const g1 = this.computeGravity(s.x, s.y);
+          if (!g1) {
+            this.onShipCrash();
+            return;
+          }
+
+          s.x += s.vx * dt + 0.5 * g1.ax * dt * dt;
+          s.y += s.vy * dt + 0.5 * g1.ay * dt * dt;
+
+          const g2 = this.computeGravity(s.x, s.y);
+          if (!g2) {
+            this.onShipCrash();
+            return;
+          }
+
+          s.vx += 0.5 * (g1.ax + g2.ax) * dt;
+          s.vy += 0.5 * (g1.ay + g2.ay) * dt;
+
+          // Trail
+          s.trail.push({ x: s.x, y: s.y });
+          if (s.trail.length > TRAIL_LENGTH) s.trail.shift();
+
+          // Engine particles
+          if (Math.random() < 0.3) {
+            this.particles.emit(s.x, s.y, 1, "#ff6b35", 30, 0.4);
+          }
+
+          // Check target
+          if (dist(s, this.target) < this.target.radius + 8) {
+            this.onLevelWin();
+            return;
+          }
+
+          // Out of bounds
+          const margin = 200;
+          if (
+            s.x < -margin ||
+            s.x > canvas.width + margin ||
+            s.y < -margin ||
+            s.y > canvas.height + margin
+          ) {
+            this.onShipLost();
+          }
+        }
+
+        onShipCrash() {
+          this.ship.alive = false;
+          this.shake.intensity = 12;
+          this.particles.emit(
+            this.ship.x,
+            this.ship.y,
+            40,
+            "#ff4757",
+            150,
+            0.8,
+          );
+          this.particles.emit(
+            this.ship.x,
+            this.ship.y,
+            20,
+            "#ffa502",
+            100,
+            0.5,
+          );
+          setTimeout(() => {
+            if (this.launches >= this.maxLaunches) {
+              this.onLevelFail();
+            } else {
+              this.resetShip();
+              document.getElementById("aim-info").classList.add("visible");
+            }
+          }, 800);
+        }
+
+        onShipLost() {
+          this.ship.alive = false;
+          setTimeout(() => {
+            if (this.launches >= this.maxLaunches) {
+              this.onLevelFail();
+            } else {
+              this.resetShip();
+              document.getElementById("aim-info").classList.add("visible");
+            }
+          }, 400);
+        }
+
+        onLevelWin() {
+          this.state = "result";
+          this.ship.alive = false;
+
+          // Celebration particles
+          for (let i = 0; i < 5; i++) {
+            setTimeout(() => {
+              const colors = [
+                "#ffd700",
+                "#ff6b35",
+                "#667eea",
+                "#5ee7df",
+                "#f093fb",
+              ];
+              this.particles.emit(
+                this.target.x + rnd(-30, 30),
+                this.target.y + rnd(-30, 30),
+                25,
+                colors[i % colors.length],
+                120,
+                1.2,
+              );
+            }, i * 150);
+          }
+
+          // Score: 3 stars if <= par, 2 if par+1, 1 otherwise
+          const par = LEVELS[this.currentLevel].par;
+          let starCount = 1;
+          if (this.launches <= par) starCount = 3;
+          else if (this.launches <= par + 1) starCount = 2;
+
+          // Save
+          const prev = this.bestScores[this.currentLevel] || 0;
+          if (starCount > prev) {
+            this.bestScores[this.currentLevel] = starCount;
+            this.saveScores();
+          }
+          if (this.currentLevel + 1 >= this.unlocked) {
+            this.unlocked = Math.min(this.currentLevel + 2, LEVELS.length);
+            this.saveProgress();
+          }
+
+          // Show result
+          setTimeout(() => {
+            document.getElementById("result-title").className =
+              "result-title win";
+            document.getElementById("result-title").textContent =
+              "MISSION COMPLETE!";
+            document.getElementById("result-stars").textContent =
+              "★".repeat(starCount) + "☆".repeat(3 - starCount);
+            document.getElementById("result-stats").textContent =
+              `Launches: ${this.launches} | Par: ${par} | Best: ${Math.max(starCount, prev)}★`;
+            document.getElementById("btn-next").style.display =
+              this.currentLevel < LEVELS.length - 1 ? "inline-block" : "none";
+            this.showScreen("result");
+            document.getElementById("hud").classList.remove("visible");
+          }, 1000);
+        }
+
+        onLevelFail() {
+          this.state = "result";
+          document.getElementById("result-title").className =
+            "result-title lose";
+          document.getElementById("result-title").textContent =
+            "MISSION FAILED";
+          document.getElementById("result-stars").textContent = "✕ ✕ ✕";
+          document.getElementById("result-stats").textContent =
+            `Launches: ${this.launches} / ${this.maxLaunches} | Out of fuel!`;
+          document.getElementById("btn-next").style.display = "none";
+          this.showScreen("result");
+          document.getElementById("hud").classList.remove("visible");
+        }
+
+        nextLevel() {
+          if (this.currentLevel < LEVELS.length - 1) {
+            this.startLevel(this.currentLevel + 1);
+          }
+        }
+        retryLevel() {
+          this.startLevel(this.currentLevel);
+        }
+
+        // ---- Trajectory Prediction ----
+        predictTrajectory(sx, sy, svx, svy) {
+          const points = [];
+          let x = sx,
+            y = sy,
+            vx = svx,
+            vy = svy;
+          const dt = DT;
+          for (let i = 0; i < PREDICT_STEPS; i++) {
+            const g1 = this.computeGravity(x, y);
+            if (!g1) break;
+            x += vx * dt + 0.5 * g1.ax * dt * dt;
+            y += vy * dt + 0.5 * g1.ay * dt * dt;
+            const g2 = this.computeGravity(x, y);
+            if (!g2) break;
+            vx += 0.5 * (g1.ax + g2.ax) * dt;
+            vy += 0.5 * (g1.ay + g2.ay) * dt;
+            if (
+              x < -100 ||
+              x > canvas.width + 100 ||
+              y < -100 ||
+              y > canvas.height + 100
+            )
+              break;
+            points.push({ x, y });
+          }
+          return points;
+        }
+
+        // ---- Drawing ----
+        draw() {
+          const W = canvas.width,
+            H = canvas.height;
+          this.time += DT;
+          this.targetPulse += DT;
+
+          // Camera shake
+          if (this.shake.intensity > 0) {
+            this.shake.x = (Math.random() - 0.5) * this.shake.intensity;
+            this.shake.y = (Math.random() - 0.5) * this.shake.intensity;
+            this.shake.intensity *= 0.9;
+            if (this.shake.intensity < 0.5) this.shake.intensity = 0;
+          }
+
+          ctx.save();
+          ctx.translate(this.shake.x, this.shake.y);
+
+          // Background
+          ctx.fillStyle = "#0a0a1a";
+          ctx.fillRect(-10, -10, W + 20, H + 20);
+          drawStars(this.time);
+
+          const isPlaying = ["playing", "aiming", "launched"].includes(
+            this.state,
+          );
+
+          if (isPlaying || this.state === "result") {
+            // Draw gravity field (subtle)
+            for (const p of this.planets) {
+              const glow =
+                0.15 + 0.05 * Math.sin(this.time * 1.5 + p.glowPhase);
+              const grad = ctx.createRadialGradient(
+                p.x,
+                p.y,
+                p.radius,
+                p.x,
+                p.y,
+                p.radius * 5,
+              );
+              grad.addColorStop(0, p.color + "40");
+              grad.addColorStop(1, "transparent");
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.radius * 5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Draw planets
+            for (const p of this.planets) {
+              // Planet body
+              const pGrad = ctx.createRadialGradient(
+                p.x - p.radius * 0.3,
+                p.y - p.radius * 0.3,
+                p.radius * 0.1,
+                p.x,
+                p.y,
+                p.radius,
+              );
+              pGrad.addColorStop(0, "#fff");
+              pGrad.addColorStop(0.3, p.color);
+              pGrad.addColorStop(1, "#111");
+              ctx.fillStyle = pGrad;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Planet glow
+              ctx.shadowColor = p.color;
+              ctx.shadowBlur = 20 + 8 * Math.sin(this.time * 2 + p.glowPhase);
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.shadowBlur = 0;
+            }
+
+            // Draw target
+            const tPulse = 0.8 + 0.2 * Math.sin(this.targetPulse * 3);
+            const t = this.target;
+            // Target ring
+            ctx.strokeStyle = `rgba(255, 215, 0, ${0.3 + 0.2 * tPulse})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(
+              t.x,
+              t.y,
+              t.radius * (1 + 0.15 * Math.sin(this.targetPulse * 2)),
+              0,
+              Math.PI * 2,
+            );
+            ctx.stroke();
+            // Target center
+            const tGrad = ctx.createRadialGradient(
+              t.x,
+              t.y,
+              0,
+              t.x,
+              t.y,
+              t.radius,
+            );
+            tGrad.addColorStop(0, "rgba(255, 215, 0, 0.5)");
+            tGrad.addColorStop(0.5, "rgba(255, 215, 0, 0.15)");
+            tGrad.addColorStop(1, "transparent");
+            ctx.fillStyle = tGrad;
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2);
+            ctx.fill();
+            // Target icon (diamond)
+            ctx.save();
+            ctx.translate(t.x, t.y);
+            ctx.rotate(this.targetPulse * 0.5);
+            ctx.strokeStyle = "rgba(255, 215, 0, 0.7)";
+            ctx.lineWidth = 1.5;
+            const ds = 8;
+            ctx.beginPath();
+            ctx.moveTo(0, -ds);
+            ctx.lineTo(ds, 0);
+            ctx.lineTo(0, ds);
+            ctx.lineTo(-ds, 0);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.restore();
+
+            // Draw ship trail
+            if (this.ship.trail.length > 1) {
+              for (let i = 1; i < this.ship.trail.length; i++) {
+                const alpha = i / this.ship.trail.length;
+                ctx.strokeStyle = `rgba(102, 126, 234, ${alpha * 0.7})`;
+                ctx.lineWidth = alpha * 2.5;
+                ctx.beginPath();
+                ctx.moveTo(this.ship.trail[i - 1].x, this.ship.trail[i - 1].y);
+                ctx.lineTo(this.ship.trail[i].x, this.ship.trail[i].y);
+                ctx.stroke();
+              }
+            }
+
+            // Draw trajectory prediction during aiming
+            if (this.state === "aiming") {
+              const dx = this.ship.x - this.aimEnd.x;
+              const dy = this.ship.y - this.aimEnd.y;
+              const power = Math.min(Math.hypot(dx, dy) * 2.5, 1200);
+              const angle = Math.atan2(dy, dx);
+              const pvx = Math.cos(angle) * power;
+              const pvy = Math.sin(angle) * power;
+              const predicted = this.predictTrajectory(
+                this.ship.x,
+                this.ship.y,
+                pvx,
+                pvy,
+              );
+
+              // Draw predicted path (dotted)
+              for (let i = 0; i < predicted.length; i += 3) {
+                const alpha = 1 - i / predicted.length;
+                ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.3})`;
+                ctx.beginPath();
+                ctx.arc(predicted[i].x, predicted[i].y, 1.5, 0, Math.PI * 2);
+                ctx.fill();
+              }
+
+              // Draw aim line
+              ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
+              ctx.lineWidth = 1;
+              ctx.setLineDash([5, 5]);
+              ctx.beginPath();
+              ctx.moveTo(this.ship.x, this.ship.y);
+              ctx.lineTo(this.ship.x + dx * 0.5, this.ship.y + dy * 0.5);
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              // Power indicator
+              const pct = (power / 1200) * 100;
+              ctx.fillStyle =
+                pct > 80 ? "#ff4757" : pct > 50 ? "#ffa502" : "#2ed573";
+              ctx.font = "12px monospace";
+              ctx.textAlign = "center";
+              ctx.fillText(
+                `${Math.round(pct)}%`,
+                this.ship.x,
+                this.ship.y - 30,
+              );
+            }
+
+            // Draw ship
+            if (this.ship.alive) {
+              const s = this.ship;
+              ctx.save();
+              ctx.translate(s.x, s.y);
+              const angle =
+                this.state === "launched"
+                  ? Math.atan2(s.vy, s.vx)
+                  : this.state === "aiming"
+                    ? Math.atan2(
+                        this.ship.y - this.aimEnd.y,
+                        this.ship.x - this.aimEnd.x,
+                      )
+                    : 0;
+              ctx.rotate(angle);
+
+              ctx.fillStyle = "#fff";
+              ctx.shadowColor = "#667eea";
+              ctx.shadowBlur = this.state === "launched" ? 25 : 15;
+              ctx.beginPath();
+              ctx.moveTo(30, 0);
+              ctx.lineTo(-16, -14);
+              ctx.lineTo(-10, 0);
+              ctx.lineTo(-16, 14);
+              ctx.closePath();
+              ctx.fill();
+
+              ctx.strokeStyle = "rgba(102, 126, 234, 0.6)";
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+              ctx.shadowBlur = 0;
+
+              if (this.state === "launched") {
+                const flicker = rnd(0.5, 1);
+                ctx.fillStyle = `rgba(255, 107, 53, ${flicker})`;
+                ctx.beginPath();
+                ctx.moveTo(-10, -6);
+                ctx.lineTo(-24 - rnd(0, 12), 0);
+                ctx.lineTo(-10, 6);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = `rgba(255, 215, 0, ${flicker * 0.7})`;
+                ctx.beginPath();
+                ctx.moveTo(-10, -3);
+                ctx.lineTo(-18 - rnd(0, 8), 0);
+                ctx.lineTo(-10, 3);
+                ctx.closePath();
+                ctx.fill();
+              }
+
+              ctx.restore();
+
+              if (this.state === "playing") {
+                const rPulse = 0.5 + 0.5 * Math.sin(this.time * 3);
+                ctx.strokeStyle = `rgba(102, 126, 234, ${rPulse * 0.8})`;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(
+                  s.x,
+                  s.y,
+                  32 + 6 * Math.sin(this.time * 2),
+                  0,
+                  Math.PI * 2,
+                );
+                ctx.stroke();
+
+                ctx.strokeStyle = `rgba(102, 126, 234, ${rPulse * 0.3})`;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.arc(
+                  s.x,
+                  s.y,
+                  44 + 8 * Math.sin(this.time * 1.5),
+                  0,
+                  Math.PI * 2,
+                );
+                ctx.stroke();
+
+                const labelY = s.y - 50;
+                ctx.fillStyle = `rgba(255, 255, 255, ${0.5 + 0.3 * Math.sin(this.time * 2)})`;
+                ctx.font = "bold 12px 'Segoe UI', sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText("▼ SHIP ▼", s.x, labelY);
+              }
+            }
+
+            // Particles
+            this.particles.draw(ctx);
+          }
+
+          ctx.restore();
+        }
+
+        // ---- Main Loop ----
+        update() {
+          this.particles.update(DT);
+          this.updatePhysics(DT);
+          this.draw();
+          requestAnimationFrame(() => this.update());
+        }
+      }
+
+      // ---- Boot ----
+      window.game = new Game();
+      window.game.update();
+    </script>
+  </body>
+</html>
